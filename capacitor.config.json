@@ -1,0 +1,8 @@
+{
+  "appId": "com.mrrose.truescrollingshooter",
+  "appName": "True Scrolling Shooter",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#05010d"
+  }
+}
