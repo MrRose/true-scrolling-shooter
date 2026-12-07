@@ -18,6 +18,26 @@ export class Sfx {
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+      // Continuous tape-rewind sound, silent until setRewind() turns it up.
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      this.rewindFilter = this.ctx.createBiquadFilter();
+      this.rewindFilter.type = 'bandpass';
+      this.rewindFilter.Q.value = 4;
+      this.rewindGain = this.ctx.createGain();
+      this.rewindGain.gain.value = 0;
+      const wobble = this.ctx.createOscillator();
+      wobble.type = 'sawtooth';
+      wobble.frequency.value = 90;
+      this.wobbleGain = this.ctx.createGain();
+      this.wobbleGain.gain.value = 0;
+      this.wobble = wobble;
+      src.connect(this.rewindFilter).connect(this.rewindGain).connect(this.master);
+      wobble.connect(this.wobbleGain).connect(this.master);
+      src.start();
+      wobble.start();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
@@ -76,6 +96,16 @@ export class Sfx {
 
   powerup() {
     [523, 659, 784, 1046].forEach((f, i) => this.tone('square', f, f, 0.09, 0.06, i * 0.06));
+  }
+
+  // amount 0..1: how fast time is rewinding.
+  setRewind(amount) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.rewindGain.gain.setTargetAtTime(amount * 0.35, t, 0.03);
+    this.rewindFilter.frequency.setTargetAtTime(500 + amount * 2500, t, 0.03);
+    this.wobbleGain.gain.setTargetAtTime(amount * 0.03, t, 0.03);
+    this.wobble.frequency.setTargetAtTime(60 + amount * 160, t, 0.03);
   }
 
   warning() {

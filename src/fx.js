@@ -5,134 +5,127 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
+// Every effect here is a pure function of world time: give it a time and it
+// shows exactly what was on screen at that moment. That is what lets
+// explosions freeze when time stops and play backward when time rewinds.
+
 // ---------------------------------------------------------------------------
-// GPU point particles: one draw call for every spark, trail and debris piece.
+// GPU point particles. Each particle stores where and when it was born; the
+// vertex shader works out where it is at the current world time.
 // ---------------------------------------------------------------------------
 export class Particles {
-  constructor(scene, max = 4000) {
+  constructor(scene, max = 5000) {
     this.max = max;
     this.cursor = 0;
-    this.pos = new Float32Array(max * 3);
-    this.vel = new Float32Array(max * 3);
-    this.col = new Float32Array(max * 3);
-    this.size = new Float32Array(max);
-    this.alpha = new Float32Array(max);
-    this.life = new Float32Array(max);
-    this.maxLife = new Float32Array(max);
-    this.startSize = new Float32Array(max);
-    this.drag = new Float32Array(max);
-
+    this.dirty = false;
     const g = new THREE.BufferGeometry();
-    this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
-    this.aCol = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage);
-    this.aSize = new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage);
-    this.aAlpha = new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('position', this.aPos);
-    g.setAttribute('color', this.aCol);
-    g.setAttribute('size', this.aSize);
-    g.setAttribute('alpha', this.aAlpha);
+    const attr = (name, size) => {
+      const a = new THREE.BufferAttribute(new Float32Array(max * size), size).setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute(name, a);
+      return a;
+    };
+    this.aPos = attr('position', 3);
+    this.aVel = attr('velocity', 3);
+    this.aCol = attr('color', 3);
+    // birth, life, size, drag
+    this.aInfo = attr('info', 4);
+    for (let i = 0; i < max; i++) this.aInfo.array[i * 4 + 1] = -1; // never born
 
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 400 } },
+      uniforms: { uScale: { value: 400 }, uTime: { value: 0 } },
       vertexShader: /* glsl */ `
-        attribute float size;
-        attribute float alpha;
+        attribute vec3 velocity;
+        attribute vec4 info;
         uniform float uScale;
+        uniform float uTime;
         varying vec3 vColor;
         varying float vAlpha;
         void main() {
+          float age = uTime - info.x;
+          if (age < 0.0 || age > info.y) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            vAlpha = 0.0;
+            return;
+          }
+          float k = info.w;
+          vec3 p = position + velocity * ((1.0 - exp(-k * age)) / k);
+          float t = 1.0 - age / info.y;
           vColor = color;
-          vAlpha = alpha;
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = size * uScale / -mv.z;
+          vAlpha = t;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = info.z * (0.4 + 0.6 * t) * uScale / -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         varying vec3 vColor;
         varying float vAlpha;
         void main() {
-          vec2 c = gl_PointCoord - 0.5;
-          float d = length(c);
+          float d = length(gl_PointCoord - 0.5);
           float a = smoothstep(0.5, 0.0, d);
-          a *= a;
-          gl_FragColor = vec4(vColor * a * vAlpha * 0.75, 1.0);
+          gl_FragColor = vec4(vColor * a * a * vAlpha * 0.75, 1.0);
         }`,
       vertexColors: true,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-
     this.points = new THREE.Points(g, this.material);
     this.points.frustumCulled = false;
     scene.add(this.points);
   }
 
-  emit(x, y, z, vx, vy, vz, color, size, life, drag = 0.9) {
+  // drag is a decay rate per second: higher stops the particle sooner.
+  emit(time, x, y, z, vx, vy, vz, color, size, life, drag = 6) {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % this.max;
-    const i3 = i * 3;
-    this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z;
-    this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
-    this.col[i3] = color.r; this.col[i3 + 1] = color.g; this.col[i3 + 2] = color.b;
-    this.startSize[i] = size;
-    this.size[i] = size;
-    this.life[i] = life;
-    this.maxLife[i] = life;
-    this.alpha[i] = 1;
-    this.drag[i] = drag;
+    const p = this.aPos.array, v = this.aVel.array, c = this.aCol.array, n = this.aInfo.array;
+    p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;
+    v[i * 3] = vx; v[i * 3 + 1] = vy; v[i * 3 + 2] = vz;
+    c[i * 3] = color.r; c[i * 3 + 1] = color.g; c[i * 3 + 2] = color.b;
+    n[i * 4] = time; n[i * 4 + 1] = life; n[i * 4 + 2] = size; n[i * 4 + 3] = Math.max(drag, 0.01);
+    this.dirty = true;
   }
 
-  // Spherical burst of sparks, used for explosions and hits.
-  burst(p, color, count, speed, size, life) {
-    for (let n = 0; n < count; n++) {
+  burst(time, p, color, count, speed, size, life) {
+    for (let k = 0; k < count; k++) {
       const u = Math.random() * 2 - 1;
       const th = Math.random() * Math.PI * 2;
       const r = Math.sqrt(1 - u * u);
       const s = speed * (0.3 + Math.random() * 0.7);
-      this.emit(p.x, p.y, p.z, r * Math.cos(th) * s, u * s * 0.6, r * Math.sin(th) * s,
-        color, size * (0.5 + Math.random()), life * (0.5 + Math.random() * 0.8), 0.92);
+      this.emit(time, p.x, p.y, p.z, r * Math.cos(th) * s, u * s * 0.6, r * Math.sin(th) * s,
+        color, size * (0.5 + Math.random()), life * (0.5 + Math.random() * 0.8), 5);
     }
   }
 
-  update(dt) {
-    const k = Math.min(dt * 60, 3);
+  // Forget particles born after `time`: they belong to a future that was rewound away.
+  truncate(time) {
+    const n = this.aInfo.array;
     for (let i = 0; i < this.max; i++) {
-      if (this.life[i] <= 0) continue;
-      this.life[i] -= dt;
-      if (this.life[i] <= 0) {
-        this.alpha[i] = 0;
-        this.size[i] = 0;
-        continue;
-      }
-      const i3 = i * 3;
-      const dr = Math.pow(this.drag[i], k);
-      this.vel[i3] *= dr; this.vel[i3 + 1] *= dr; this.vel[i3 + 2] *= dr;
-      this.pos[i3] += this.vel[i3] * dt;
-      this.pos[i3 + 1] += this.vel[i3 + 1] * dt;
-      this.pos[i3 + 2] += this.vel[i3 + 2] * dt;
-      const t = this.life[i] / this.maxLife[i];
-      this.alpha[i] = t;
-      this.size[i] = this.startSize[i] * (0.4 + 0.6 * t);
+      if (n[i * 4] > time) { n[i * 4 + 1] = -1; this.dirty = true; }
     }
-    this.aPos.needsUpdate = true;
-    this.aCol.needsUpdate = true;
-    this.aSize.needsUpdate = true;
-    this.aAlpha.needsUpdate = true;
   }
 
   clear() {
-    this.life.fill(0);
-    this.alpha.fill(0);
-    this.size.fill(0);
+    const n = this.aInfo.array;
+    for (let i = 0; i < this.max; i++) n[i * 4 + 1] = -1;
+    this.dirty = true;
+  }
+
+  render(time) {
+    this.material.uniforms.uTime.value = time;
+    if (this.dirty) {
+      this.aPos.needsUpdate = this.aVel.needsUpdate = this.aCol.needsUpdate = this.aInfo.needsUpdate = true;
+      this.dirty = false;
+    }
   }
 }
 
 // ---------------------------------------------------------------------------
-// Expanding shockwave rings on the flight plane.
+// Expanding shockwave rings on the flight plane, also driven by world time.
 // ---------------------------------------------------------------------------
 export class Shockwaves {
-  constructor(scene, count = 24) {
+  constructor(scene, count = 32) {
     const geo = new THREE.RingGeometry(0.9, 1, 48);
     geo.rotateX(-Math.PI / 2);
     this.items = [];
@@ -143,45 +136,49 @@ export class Shockwaves {
       }));
       m.visible = false;
       scene.add(m);
-      this.items.push({ mesh: m, t: 0, dur: 1, size: 1, color: new THREE.Color() });
+      this.items.push({ mesh: m, birth: 0, dur: -1, size: 1, color: new THREE.Color() });
     }
     this.next = 0;
   }
 
-  spawn(pos, color, size = 6, dur = 0.5) {
+  spawn(time, pos, color, size = 6, dur = 0.5) {
     const s = this.items[this.next];
     this.next = (this.next + 1) % this.items.length;
     s.mesh.position.copy(pos);
-    s.mesh.visible = true;
-    s.t = 0;
+    s.birth = time;
     s.dur = dur;
     s.size = size;
     s.color.copy(color).multiplyScalar(1.1);
   }
 
-  update(dt) {
+  truncate(time) { for (const s of this.items) if (s.birth > time) s.dur = -1; }
+  clear() { for (const s of this.items) s.dur = -1; }
+
+  render(time) {
     for (const s of this.items) {
+      const k = (time - s.birth) / s.dur;
+      s.mesh.visible = s.dur > 0 && k >= 0 && k < 1;
       if (!s.mesh.visible) continue;
-      s.t += dt;
-      const k = s.t / s.dur;
-      if (k >= 1) { s.mesh.visible = false; continue; }
       const e = 1 - Math.pow(1 - k, 3);
       s.mesh.scale.setScalar(0.2 + e * s.size);
       s.mesh.material.color.copy(s.color).multiplyScalar(1 - k);
     }
   }
-
-  clear() { for (const s of this.items) s.mesh.visible = false; }
 }
 
 // ---------------------------------------------------------------------------
-// Scrolling world: neon grid floor, city blocks for parallax, space dust.
+// Scrolling world: neon grid floor, towers for parallax, space dust.
+// Its layout depends only on how far the world has scrolled, so it runs
+// backward as easily as forward.
 // ---------------------------------------------------------------------------
+const hash = (n) => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+const wrap = (v, lo, span) => v - Math.floor((v - lo) / span) * span;
+
 export class World {
   constructor(scene) {
-    this.scroll = 0;
-
-    // Grid floor drawn in a shader so it costs one quad.
     this.floorMat = new THREE.ShaderMaterial({
       uniforms: {
         uScroll: { value: 0 },
@@ -223,40 +220,31 @@ export class World {
     floor.position.set(0, -14, -100);
     scene.add(floor);
 
-    // Instanced towers on both sides of the flight lane.
     this.towerCount = 90;
     const towerGeo = new THREE.BoxGeometry(1, 1, 1);
     towerGeo.translate(0, 0.5, 0);
-    const towerMat = new THREE.MeshStandardMaterial({
+    this.towers = new THREE.InstancedMesh(towerGeo, new THREE.MeshStandardMaterial({
       color: 0x0d0a24, emissive: 0x3a12a8, emissiveIntensity: 0.5, roughness: 0.6, metalness: 0.4,
-    });
-    this.towers = new THREE.InstancedMesh(towerGeo, towerMat, this.towerCount);
-    this.towerData = [];
-    for (let i = 0; i < this.towerCount; i++) {
-      this.towerData.push(this.randomTower(-200 + (i / this.towerCount) * 230));
-    }
-    this.dummy = new THREE.Object3D();
+    }), this.towerCount);
     this.towers.frustumCulled = false;
     scene.add(this.towers);
-
-    // Glowing caps on top of the towers.
-    const capMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2d9a).multiplyScalar(2) });
-    this.caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.15, 1), capMat, this.towerCount);
+    this.caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.15, 1),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }), this.towerCount);
     this.caps.frustumCulled = false;
-    this.capColors = [new THREE.Color(0xff2d9a).multiplyScalar(2.2), new THREE.Color(0x0bd3ff).multiplyScalar(2.2), new THREE.Color(0xffb03b).multiplyScalar(2)];
-    for (let i = 0; i < this.towerCount; i++) this.caps.setColorAt(i, this.capColors[i % 3]);
+    const capColors = [0xff2d9a, 0x0bd3ff, 0xffb03b].map((c) => new THREE.Color(c).multiplyScalar(2.1));
+    for (let i = 0; i < this.towerCount; i++) this.caps.setColorAt(i, capColors[i % 3]);
     scene.add(this.caps);
+    this.dummy = new THREE.Object3D();
 
-    // Dust streaks rushing past give a sense of speed.
     this.dustCount = 500;
-    const dpos = new Float32Array(this.dustCount * 3);
+    this.dustBase = new Float32Array(this.dustCount * 3);
     for (let i = 0; i < this.dustCount; i++) {
-      dpos[i * 3] = (Math.random() - 0.5) * 120;
-      dpos[i * 3 + 1] = -12 + Math.random() * 30;
-      dpos[i * 3 + 2] = -180 + Math.random() * 210;
+      this.dustBase[i * 3] = (Math.random() - 0.5) * 120;
+      this.dustBase[i * 3 + 1] = -12 + Math.random() * 30;
+      this.dustBase[i * 3 + 2] = Math.random() * 210;
     }
     const dg = new THREE.BufferGeometry();
-    this.dustAttr = new THREE.BufferAttribute(dpos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.dustAttr = new THREE.BufferAttribute(new Float32Array(this.dustCount * 3), 3).setUsage(THREE.DynamicDrawUsage);
     dg.setAttribute('position', this.dustAttr);
     this.dust = new THREE.Points(dg, new THREE.PointsMaterial({
       color: 0x9fd8ff, size: 0.25, transparent: true, opacity: 0.8,
@@ -264,76 +252,89 @@ export class World {
     }));
     this.dust.frustumCulled = false;
     scene.add(this.dust);
-    this.update(0, 0);
+    this.render(0);
   }
 
-  randomTower(z) {
-    const side = Math.random() < 0.5 ? -1 : 1;
-    return {
-      x: side * (16 + Math.random() * 40),
-      z,
-      w: 2 + Math.random() * 5,
-      h: 3 + Math.random() * 9,
-    };
-  }
-
-  update(dt, speed) {
-    const dz = speed * dt;
-    this.scroll += dz;
-    this.floorMat.uniforms.uScroll.value = this.scroll;
-
+  render(scroll) {
+    this.floorMat.uniforms.uScroll.value = scroll;
+    const span = 230;
     for (let i = 0; i < this.towerCount; i++) {
-      const t = this.towerData[i];
-      t.z += dz;
-      if (t.z > 30) Object.assign(t, this.randomTower(t.z - 230));
-      this.dummy.position.set(t.x, -14, t.z);
-      this.dummy.scale.set(t.w, t.h, t.w);
+      const total = -200 + (i / this.towerCount) * span + scroll;
+      const cycle = Math.floor((total + 200) / span);
+      const z = total - cycle * span;
+      const seed = i * 97 + cycle * 13;
+      const side = hash(seed) < 0.5 ? -1 : 1;
+      const x = side * (16 + hash(seed + 1) * 40);
+      const w = 2 + hash(seed + 2) * 5;
+      const h = 3 + hash(seed + 3) * 9;
+      this.dummy.position.set(x, -14, z);
+      this.dummy.scale.set(w, h, w);
       this.dummy.updateMatrix();
       this.towers.setMatrixAt(i, this.dummy.matrix);
-      this.dummy.position.set(t.x, -14 + t.h, t.z);
-      this.dummy.scale.set(t.w * 1.05, 1, t.w * 1.05);
+      this.dummy.position.set(x, -14 + h, z);
+      this.dummy.scale.set(w * 1.05, 1, w * 1.05);
       this.dummy.updateMatrix();
       this.caps.setMatrixAt(i, this.dummy.matrix);
     }
     this.towers.instanceMatrix.needsUpdate = true;
     this.caps.instanceMatrix.needsUpdate = true;
 
-    const d = this.dustAttr.array;
+    const d = this.dustAttr.array, b = this.dustBase;
     for (let i = 0; i < this.dustCount; i++) {
-      d[i * 3 + 2] += dz * 1.6;
-      if (d[i * 3 + 2] > 30) d[i * 3 + 2] -= 210;
+      d[i * 3] = b[i * 3];
+      d[i * 3 + 1] = b[i * 3 + 1];
+      d[i * 3 + 2] = wrap(b[i * 3 + 2] + scroll * 1.6, -180, 210);
     }
     this.dustAttr.needsUpdate = true;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Post-processing: bloom, then chromatic aberration, vignette and damage flash.
+// Post-processing: bloom, then a screen pass for aberration, vignette,
+// damage flash, the frozen-time look and the rewind (VHS) look.
 // ---------------------------------------------------------------------------
 const ScreenShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uAberration: { value: 0.0015 },
     uDamage: { value: 0 },
     uFlash: { value: 0 },
+    uFreeze: { value: 0 },
+    uRewind: { value: 0 },
+    uClock: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uAberration;
     uniform float uDamage;
     uniform float uFlash;
+    uniform float uFreeze;
+    uniform float uRewind;
+    uniform float uClock;
     varying vec2 vUv;
+    float rnd(float n) { return fract(sin(n * 91.7) * 43758.5453); }
     void main() {
-      vec2 c = vUv - 0.5;
+      vec2 uv = vUv;
+      // Rewind: rows of the picture jitter sideways like a rewinding tape.
+      float row = floor(uv.y * 70.0);
+      uv.x += (rnd(row + floor(uClock * 24.0)) - 0.5) * 0.012 * uRewind;
+      vec2 c = uv - 0.5;
       float d = dot(c, c);
-      vec2 off = c * (uAberration + uDamage * 0.02) * (1.0 + d * 4.0);
+      vec2 off = c * (0.0015 + uDamage * 0.02 + uRewind * 0.012) * (1.0 + d * 4.0);
       vec3 col;
-      col.r = texture2D(tDiffuse, vUv + off).r;
-      col.g = texture2D(tDiffuse, vUv).g;
-      col.b = texture2D(tDiffuse, vUv - off).b;
+      col.r = texture2D(tDiffuse, uv + off).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - off).b;
+
+      // Frozen time: drained, cold colors.
+      float gray = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, gray * vec3(0.75, 0.92, 1.2), uFreeze * 0.65);
+
+      // Rewind: scanlines and a magenta tint.
+      col *= 1.0 - uRewind * 0.18 * (0.5 + 0.5 * sin(vUv.y * 900.0 + uClock * 40.0));
+      col = mix(col, col * vec3(1.15, 0.8, 1.25), uRewind * 0.6);
+
       float vig = smoothstep(0.75, 0.15, d * 1.6);
       col *= mix(0.35, 1.0, vig);
       col = mix(col, vec3(1.0, 0.1, 0.25), uDamage * 0.18 * (1.0 - vig * 0.6));
@@ -351,8 +352,7 @@ export class Post {
     this.screen = new ShaderPass(ScreenShader);
     this.composer.addPass(this.screen);
     this.composer.addPass(new OutputPass());
-    this.damage = 0;
-    this.flash = 0;
+    this.uniforms = this.screen.uniforms;
   }
 
   setSize(w, h, pixelRatio) {
@@ -362,11 +362,5 @@ export class Post {
     this.bloom.setSize(Math.floor(w * pixelRatio / 2), Math.floor(h * pixelRatio / 2));
   }
 
-  render(dt) {
-    this.damage = Math.max(0, this.damage - dt * 1.5);
-    this.flash = Math.max(0, this.flash - dt * 4);
-    this.screen.uniforms.uDamage.value = this.damage;
-    this.screen.uniforms.uFlash.value = this.flash * 0.6;
-    this.composer.render(dt);
-  }
+  render(dt) { this.composer.render(dt); }
 }

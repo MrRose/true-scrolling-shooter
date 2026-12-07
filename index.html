@@ -27,7 +27,10 @@
         <div id="weapon" class="weapon"></div>
       </div>
       <div id="bossbar" class="bossbar hidden"><div id="bossfill"></div><span>WARSHIP</span></div>
-      <button id="pause" class="pause" aria-label="Pause">II</button>
+      <div class="timebox">
+        <div id="timeinfo" class="timeinfo">TIME STOPPED</div>
+        <div class="energy"><div id="energyfill"></div><span>REWIND</span></div>
+      </div>
     </div>
 
     <div id="banner" class="banner hidden"></div>
@@ -35,19 +38,15 @@
     <div id="title" class="screen">
       <h1>TRUE<br /><span>SCROLLING</span><br />SHOOTER</h1>
       <p class="blink">TAP TO START</p>
-      <p class="hint">Drag anywhere to fly. Your ship fires on its own.<br />Grab <b class="p">P</b> for more guns, <b class="s">+</b> for an extra life.</p>
-    </div>
-
-    <div id="paused" class="screen hidden">
-      <h2>PAUSED</h2>
-      <p class="blink">TAP TO RESUME</p>
+      <p class="hint">Time only moves when you scroll.<br /><b class="t">Drag down</b> to move time forward, <b class="r">drag up</b> to rewind it.<br />Drag sideways to steer. Your ship only moves while time flows.<br />Grab <b class="p">P</b> for more guns, <b class="s">+</b> for an extra life.</p>
     </div>
 
     <div id="over" class="screen hidden">
       <h2>GAME OVER</h2>
       <p>SCORE <b id="final">0</b></p>
       <p id="newbest" class="newbest hidden">NEW BEST!</p>
-      <p class="blink">TAP TO RETRY</p>
+      <p id="undohint" class="hint">Drag up to rewind and undo it</p>
+      <button id="retry" class="retry">RETRY</button>
     </div>
 
     <script type="module" src="./src/main.js"></script>

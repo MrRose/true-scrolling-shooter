@@ -150,49 +150,29 @@ export function makePowerup(kind) {
   return g;
 }
 
-// Bullets are instanced: hundreds of them still cost a single draw call.
-export class BulletPool {
+// Bullets are plain data in the game state; this draws a list of them as one
+// instanced mesh, so hundreds of bullets still cost a single draw call.
+export class BulletRenderer {
   constructor(scene, max, geometry, color) {
     this.max = max;
     this.mesh = new THREE.InstancedMesh(geometry, glow(color, 3.2), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
     scene.add(this.mesh);
-    this.items = [];
-    for (let i = 0; i < max; i++) this.items.push({ alive: false, x: 0, z: 0, vx: 0, vz: 0, dmg: 1 });
     this.dummy = new THREE.Object3D();
-    this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
   }
 
-  fire(x, z, vx, vz, dmg = 1) {
-    for (const b of this.items) {
-      if (!b.alive) {
-        b.alive = true; b.x = x; b.z = z; b.vx = vx; b.vz = vz; b.dmg = dmg;
-        return b;
-      }
+  render(list) {
+    const n = Math.min(list.length, this.max);
+    for (let i = 0; i < n; i++) {
+      const b = list[i];
+      this.dummy.position.set(b.x, 0, b.z);
+      this.dummy.rotation.y = Math.atan2(b.vx, b.vz);
+      this.dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, this.dummy.matrix);
     }
-    return null;
-  }
-
-  update(dt, bounds) {
-    for (let i = 0; i < this.max; i++) {
-      const b = this.items[i];
-      if (b.alive) {
-        b.x += b.vx * dt;
-        b.z += b.vz * dt;
-        if (b.z < bounds.zFar || b.z > bounds.zNear || Math.abs(b.x) > bounds.xMax + 8) b.alive = false;
-      }
-      if (b.alive) {
-        this.dummy.position.set(b.x, 0, b.z);
-        this.dummy.rotation.y = Math.atan2(b.vx, b.vz);
-        this.dummy.updateMatrix();
-        this.mesh.setMatrixAt(i, this.dummy.matrix);
-      } else {
-        this.mesh.setMatrixAt(i, this.zero);
-      }
-    }
+    this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
-
-  clear() { for (const b of this.items) b.alive = false; }
 }

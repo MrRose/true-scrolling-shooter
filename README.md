@@ -9,18 +9,23 @@ A 3D vertical shoot-'em-up for Android phones, built with [Three.js](https://thr
 
 ## Controls
 
-- Drag anywhere on the screen to fly. The ship follows your finger's movement, so your finger never covers it.
-- Your ship fires on its own.
-- **P** gems add guns (up to 5), **+** gems give an extra life.
-- A warship boss arrives about every 70 seconds.
-- On a computer: arrow keys or WASD to fly, P or Esc to pause.
+World time is frozen until you scroll.
+
+- **Drag down** to move time forward, as fast as you drag. A flick keeps time moving briefly.
+- **Drag up** to rewind time. Everything goes back: enemies, bullets, explosions, your ship's path, lives and score.
+- **Drag sideways** to steer. A ring marks where you're steering, and the ship only flies there while time moves forward.
+- Rewinding drains the **REWIND** meter, which refills slowly while time moves forward (6 seconds of rewind when full).
+- If you die, rewind to before the hit to undo it, or press **Retry**.
+- Your ship fires on its own. **P** gems add guns (up to 5), **+** gems give an extra life.
+- A warship boss arrives after about 70 seconds of world time.
+- On a computer: mouse wheel up = forward, wheel down = rewind; or arrow keys / WASD (up/down for time, left/right to steer).
 
 ## How it's built
 
 | File | What it does |
 | --- | --- |
-| `src/main.js` | Game loop, player, enemies, waves, boss, collisions, HUD |
-| `src/fx.js` | Particles, shockwaves, scrolling neon world, bloom and screen effects |
+| `src/main.js` | Time control and rewind, game state, player, enemies, waves, boss, collisions, HUD |
+| `src/fx.js` | Particles, shockwaves, scrolling world and screen effects, all driven by world time so they rewind |
 | `src/models.js` | Ships and bullets, built from primitive shapes (no asset files) |
 | `src/audio.js` | Sound effects synthesized with the Web Audio API |
 | `android/` | The Capacitor Android app that wraps the game |
