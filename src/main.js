@@ -19,6 +19,7 @@ const MAX_FORWARD = 8;          // most ticks simulated per frame (8x speed)
 const MAX_BACK = 12;            // most ticks rewound per frame
 const ENERGY_MAX = 360;         // 6 s of rewind when full
 const ENERGY_REFILL = 0.35;     // rewind ticks earned per tick of forward time
+const ENERGY_PICKUP = 120;      // a + gem adds 2 s of rewind
 const HISTORY = ENERGY_MAX + 60; // saved states; the meter can never reach further back
 const WORLD_SPEED = 34;         // how fast the scenery scrolls, units per second
 const SHIP_SPEED = 40;          // how fast the ship can move sideways, units per second
@@ -80,7 +81,7 @@ const C = {
 // ---------------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
 const ui = {
-  hud: $('hud'), score: $('score'), best: $('best'), combo: $('combo'), lives: $('lives'),
+  hud: $('hud'), score: $('score'), best: $('best'), combo: $('combo'),
   weapon: $('weapon'), bossbar: $('bossbar'), bossfill: $('bossfill'), banner: $('banner'),
   title: $('title'), over: $('over'), final: $('final'), newbest: $('newbest'),
   undohint: $('undohint'), retry: $('retry'), timeinfo: $('timeinfo'),
@@ -153,7 +154,7 @@ resize();
 function newState() {
   return {
     tick: 0, rng: 0x2f6b9a1d,
-    score: 0, lives: 3, weapon: 1, invuln: 2, fireCd: 0, combo: 0, comboCd: 0,
+    score: 0, weapon: 1, invuln: 2, fireCd: 0, combo: 0, comboCd: 0,
     spawnCd: 1.5, bossCd: BOSS_EVERY, bossLevel: 0, slowmo: 0, nextId: 1,
     shipX: 0, shipVx: 0,
     enemies: [], boss: null, powerups: [], pb: [], eb: [],
@@ -178,6 +179,9 @@ function cloneState(s) {
 let S = newState();
 let history = [];
 let energy = ENERGY_MAX;
+// Energy gems already cashed in. Kept outside the rewindable state, so
+// rewinding and collecting a gem again doesn't pay out twice.
+let cashed = new Set();
 let mode = 'title'; // title | play
 let futureStale = false; // effects from a rewound-away future still need clearing
 
@@ -425,25 +429,18 @@ function hitPlayer() {
   if (S.invuln > 0 || S.dead) return;
   const t = now();
   const pos = new THREE.Vector3(S.shipX, 0, bounds.zShip);
-  S.lives--;
-  S.weapon = Math.max(1, S.weapon - 1);
+  // One hit is fatal: rewinding is the only way to survive a mistake.
   S.combo = 0;
-  S.invuln = 2.5;
-  S.eb = [];
+  S.dead = true;
+  S.deadTick = S.tick;
+  S.slowmo = 1.5;
   S.fx.dmgTick = S.tick;
   shakeFx(1.6);
   particles.burst(t, pos, C.cyan, 60, 25, 1.1, 0.9);
-  particles.burst(t, pos, C.white, 30, 15, 0.8, 0.5);
-  shockwaves.spawn(t, pos, C.cyan, 10, 0.6);
+  particles.burst(t, pos, C.orange, 100, 35, 1.2, 1.4);
+  shockwaves.spawn(t, pos, C.white, 25, 1.2);
   events.add('playerHit');
-  if (S.lives <= 0) {
-    S.dead = true;
-    S.deadTick = S.tick;
-    S.slowmo = 1.5;
-    particles.burst(t, pos, C.orange, 100, 35, 1.2, 1.4);
-    shockwaves.spawn(t, pos, C.white, 25, 1.2);
-    events.add('bigboom');
-  }
+  events.add('bigboom');
 }
 
 // ---------------------------------------------------------------------------
@@ -455,6 +452,7 @@ function dropPowerup(x, z, kind) {
 
 function updatePowerups(dt) {
   const t = now();
+  let energyNote = '';
   for (const p of S.powerups) {
     p.t += dt;
     const dx = S.shipX - p.x, dz = bounds.zShip - p.z;
@@ -469,14 +467,19 @@ function updatePowerups(dt) {
       p.dead = true;
       if (p.kind === 'P') {
         if (S.weapon < 5) S.weapon++; else addScore(2000);
+      } else if (cashed.has(p.id)) {
+        // Already collected in a timeline you rewound away: no free energy twice.
+        energyNote = 'ALREADY TAKEN';
       } else {
-        S.lives = Math.min(S.lives + 1, 6);
+        cashed.add(p.id);
+        if (energy >= ENERGY_MAX) { addScore(1000); energyNote = 'REWIND FULL +1000'; }
+        else { energy = Math.min(ENERGY_MAX, energy + ENERGY_PICKUP); energyNote = '+2s REWIND'; }
       }
       const col = new THREE.Color(p.kind === 'P' ? 0x48c8ff : 0x5dff8f);
       particles.burst(t, new THREE.Vector3(p.x, 0, p.z), col, 40, 18, 0.9, 0.6);
       shockwaves.spawn(t, new THREE.Vector3(S.shipX, 0, bounds.zShip), col, 6, 0.4);
       events.add('powerup');
-      banner(p.kind === 'P' ? (S.weapon >= 5 ? 'MAX POWER' : 'POWER UP') : '1UP', 1);
+      banner(p.kind === 'P' ? (S.weapon >= 5 ? 'MAX POWER' : 'POWER UP') : energyNote, 1);
     }
     if (p.z > bounds.zNear) p.dead = true;
   }
@@ -510,9 +513,11 @@ function killEnemy(e) {
   S.combo++;
   S.comboCd = 2.5;
   addScore(def.score);
-  if (big) dropPowerup(e.x, e.z, S.weapon < 5 ? 'P' : 'S');
-  else if (rand() < 0.05) dropPowerup(e.x, e.z, 'P');
-  else if (rand() < 0.012) dropPowerup(e.x, e.z, 'S');
+  if (big) {
+    dropPowerup(e.x - 1.5, e.z, 'S');
+    if (S.weapon < 5) dropPowerup(e.x + 1.5, e.z, 'P');
+  } else if (rand() < 0.05) dropPowerup(e.x, e.z, 'P');
+  else if (rand() < 0.04) dropPowerup(e.x, e.z, 'S');
 }
 
 function collisions() {
@@ -596,6 +601,7 @@ function startGame() {
   S = newState();
   history = [];
   energy = ENERGY_MAX;
+  cashed = new Set();
   target.x = 0;
   particles.clear();
   shockwaves.clear();
@@ -752,7 +758,6 @@ function renderState(realDt, moving) {
   // HUD
   if (mode === 'play') {
     setText(ui.score, String(S.score));
-    setText(ui.lives, '♥'.repeat(Math.max(S.lives, 0)));
     setText(ui.weapon, 'GUN ' + '▮'.repeat(S.weapon) + '▯'.repeat(5 - S.weapon));
     setText(ui.combo, S.combo >= 5 ? `x${comboMultiplier()} COMBO ${S.combo}` : '');
     setHidden(ui.bossbar, !S.boss);

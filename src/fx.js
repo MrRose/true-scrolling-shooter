@@ -63,7 +63,7 @@ export class Particles {
         void main() {
           float d = length(gl_PointCoord - 0.5);
           float a = smoothstep(0.5, 0.0, d);
-          gl_FragColor = vec4(vColor * a * a * vAlpha * 0.75, 1.0);
+          gl_FragColor = vec4(vColor * a * a * vAlpha * 0.5, 1.0);
         }`,
       vertexColors: true,
       transparent: true,
@@ -148,7 +148,7 @@ export class Shockwaves {
     s.birth = time;
     s.dur = dur;
     s.size = size;
-    s.color.copy(color).multiplyScalar(1.1);
+    s.color.copy(color).multiplyScalar(0.7);
   }
 
   truncate(time) { for (const s of this.items) if (s.birth > time) s.dur = -1; }
@@ -347,7 +347,7 @@ export class Post {
   constructor(renderer, scene, camera) {
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(scene, camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.4, 0.88);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.3, 0.95);
     this.composer.addPass(this.bloom);
     this.screen = new ShaderPass(ScreenShader);
     this.composer.addPass(this.screen);

@@ -12,11 +12,11 @@ A 3D vertical shoot-'em-up for Android phones, built with [Three.js](https://thr
 World time is frozen until you scroll.
 
 - **Drag down** to move time forward, as fast as you drag. A flick keeps time moving briefly.
-- **Drag up** to rewind time. Everything goes back: enemies, bullets, explosions, your ship's path, lives and score.
+- **Drag up** to rewind time. Everything goes back: enemies, bullets, explosions, your ship's path and score.
 - **Drag sideways** to steer. A ring marks where you're steering, and the ship only flies there while time moves forward.
 - Rewinding drains the **REWIND** meter, which refills slowly while time moves forward (6 seconds of rewind when full).
-- If you die, rewind to before the hit to undo it, or press **Retry**.
-- Your ship fires on its own. **P** gems add guns (up to 5), **+** gems give an extra life.
+- You have one life: a single hit destroys the ship. Rewind to before the hit to undo it, or press **Retry**.
+- Your ship fires on its own. **P** gems add guns (up to 5), **+** gems add 2 seconds of rewind energy (once per gem, even if you rewind and collect it again).
 - A warship boss arrives after about 70 seconds of world time.
 - On a computer: mouse wheel up = forward, wheel down = rewind; or arrow keys / WASD (up/down for time, left/right to steer).
 
