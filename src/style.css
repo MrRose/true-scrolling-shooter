@@ -129,7 +129,29 @@ html, body {
 .screen b.s { color: #5dff8f; }
 .screen b.t { color: #7cf3ff; }
 .screen b.r { color: #ff5ad8; }
-#over { pointer-events: none; }
+#over, #complete { pointer-events: none; }
 .newbest { color: #ffd84a; text-shadow: 0 0 12px #ff8a00; font-weight: 700; }
 .blink { animation: blink 1.1s steps(2, start) infinite; color: #ffd84a; }
 @keyframes blink { to { visibility: hidden; } }
+
+.levelname { font-size: 10px; letter-spacing: 3px; opacity: 0.7; padding-top: 4px; }
+.keys { display: flex; gap: 6px; }
+.keys i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.keys i.r { background: #ff3d4e; box-shadow: 0 0 6px #ff3d4e; }
+.keys i.b { background: #3d8bff; box-shadow: 0 0 6px #3d8bff; }
+.keys i.y { background: #ffd23d; box-shadow: 0 0 6px #ffd23d; }
+.timelines { font-size: 11px; letter-spacing: 2px; color: #ff9ae8; }
+.hintline {
+  margin: 10px auto 0;
+  max-width: 340px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: 2px;
+  color: #ffe9a8;
+  background: rgba(5, 1, 13, 0.55);
+  border: 1px solid rgba(255, 216, 74, 0.35);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.screen h2.win { color: #5dff8f; text-shadow: 0 0 16px #2dff7a; }

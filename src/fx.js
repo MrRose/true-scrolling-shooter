@@ -329,7 +329,7 @@ const ScreenShader = {
 
       // Frozen time: drained, cold colors.
       float gray = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(col, gray * vec3(0.75, 0.92, 1.2), uFreeze * 0.65);
+      col = mix(col, gray * vec3(0.75, 0.92, 1.2), uFreeze * 0.3);
 
       // Rewind: scanlines and a magenta tint.
       col *= 1.0 - uRewind * 0.18 * (0.5 + 0.5 * sin(vUv.y * 900.0 + uClock * 40.0));

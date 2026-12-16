@@ -16,7 +16,7 @@
           <div class="label">SCORE</div>
           <div id="score" class="value">0</div>
         </div>
-        <div id="combo" class="combo"></div>
+        <div id="levelname" class="levelname"></div>
         <div class="right">
           <div class="label">BEST</div>
           <div id="best" class="value small">0</div>
@@ -24,8 +24,10 @@
       </div>
       <div class="row">
         <div id="weapon" class="weapon"></div>
+        <div id="keys" class="keys"></div>
+        <div id="timelines" class="timelines"></div>
       </div>
-      <div id="bossbar" class="bossbar hidden"><div id="bossfill"></div><span>WARSHIP</span></div>
+      <div id="hintline" class="hintline hidden"></div>
       <div class="timebox">
         <div id="timeinfo" class="timeinfo">TIME STOPPED</div>
         <div class="energy"><div id="energyfill"></div><span>REWIND</span></div>
@@ -37,7 +39,7 @@
     <div id="title" class="screen">
       <h1>TRUE<br /><span>SCROLLING</span><br />SHOOTER</h1>
       <p class="blink">TAP TO START</p>
-      <p class="hint">Time only moves when you scroll.<br /><b class="t">Drag down</b> to move time forward, <b class="r">drag up</b> to rewind it.<br />Drag sideways to steer. Your ship only moves while time flows.<br />Grab <b class="p">P</b> for more guns, <b class="s">+</b> for rewind energy.<br />One hit and you're gone, unless you rewind.</p>
+      <p class="hint">Time only moves when you scroll.<br /><b class="t">Drag down</b> to move time forward, <b class="r">drag up</b> to rewind it.<br />Drag sideways to steer. Your ship only moves while time flows.<br />Walls and bullets are deadly: crash, then rewind.<br />Bonuses you take <b class="s">travel back in time with you</b>: keys open doors, <b class="p">P</b> powers your gun, <b class="s">+</b> refills rewind.</p>
     </div>
 
     <div id="over" class="screen hidden">
@@ -46,6 +48,14 @@
       <p id="newbest" class="newbest hidden">NEW BEST!</p>
       <p id="undohint" class="hint">Drag up to rewind and undo it</p>
       <button id="retry" class="retry">RETRY</button>
+    </div>
+
+    <div id="complete" class="screen hidden">
+      <h2 class="win">LEVEL COMPLETE</h2>
+      <p>SCORE <b id="winscore">0</b></p>
+      <p>TIMELINES CREATED <b id="wintimelines">1</b></p>
+      <p id="winbest" class="newbest hidden">NEW BEST!</p>
+      <button id="again" class="retry">PLAY AGAIN</button>
     </div>
 
     <script type="module" src="./src/main.js"></script>

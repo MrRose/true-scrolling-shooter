@@ -38,6 +38,7 @@ jobs:
       - name: Build the web game
         run: |
           npm ci
+          npm run check-level
           npm run build
           npx cap sync android
 

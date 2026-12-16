@@ -82,6 +82,9 @@ export class Sfx {
     this.tone('square', 1400, 500, 0.05, 0.035);
   }
 
+  // Shot bouncing off armor.
+  clink() { this.tone('triangle', 2200, 1500, 0.05, 0.04); }
+
   hit() { this.tone('triangle', 600, 300, 0.04, 0.05); }
 
   explode(big = false) {
