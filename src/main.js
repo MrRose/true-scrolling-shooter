@@ -415,17 +415,22 @@ function updateEnemies(dt) {
       fireEnemy(e.x, e.y, vx, vy);
       e.fire = 0.9;
     } else if (e.type === 'T') {
-      // A row of bullets, two per column, with a one-column gap that sweeps back and forth.
+      // A row of bullets, two per column, with a two-column gap that sweeps back and
+      // forth one column per row. Consecutive rows always share one gap column, so
+      // there is always a lane through: stay in it, then shift as the gap moves.
       const span = curtainSpan(e.r, e.c);
-      const n = span.length, period = Math.max(1, 2 * n - 2);
+      const n = span.length;
+      const positions = Math.max(1, n - 1);
+      const period = Math.max(1, 2 * positions - 2);
       const i = e.volley % period;
-      const gap = span[i < n ? i : period - i];
+      const g = i < positions ? i : period - i;
+      const gap = [span[g], span[Math.min(g + 1, n - 1)]];
       for (const col of span) {
-        if (col === gap) continue;
+        if (gap.includes(col)) continue;
         for (const o of [-0.75, 0.75]) fireEnemy(cellX(col) + o, by, 0, -8, 15 / 8);
       }
       e.volley++;
-      e.fire = 0.5;
+      e.fire = 0.6;
     } else if (e.type === 'S') {
       // A pulsing column of bullets: on for 1.2 s, off for 0.8 s.
       const phase = (e.t + e.c * 0.5) % 2;
